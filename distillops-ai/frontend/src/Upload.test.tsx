@@ -61,6 +61,9 @@ function mockBackend(extract?: () => Promise<Response> | Response) {
           ],
         });
       }
+      if (url.endsWith("/api/benchmarks")) {
+        return jsonResponse({ source: "phase4-saved-reports", rescored: false, reports: [] });
+      }
       if (url.endsWith("/api/documents/extract")) {
         if (!extract) {
           throw new Error("upload was not expected");
@@ -82,6 +85,7 @@ afterEach(() => {
 async function openUpload() {
   const user = userEvent.setup();
   render(<App />);
+  await user.click(screen.getByRole("button", { name: "Extract Invoice" }));
   await user.click(screen.getByRole("tab", { name: "Upload invoice file" }));
   return user;
 }
@@ -186,6 +190,7 @@ describe("invoice upload", () => {
     mockBackend();
     const user = userEvent.setup();
     render(<App />);
+    await user.click(screen.getByRole("button", { name: "Extract Invoice" }));
     await user.type(screen.getByLabelText("Invoice text"), "Vendor: Kept Desk");
     await user.click(screen.getByRole("tab", { name: "Upload invoice file" }));
     expect(screen.queryByLabelText("Invoice text")).not.toBeInTheDocument();

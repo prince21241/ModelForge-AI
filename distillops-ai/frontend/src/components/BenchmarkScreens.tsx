@@ -1,7 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { LiveComparison } from "./LiveComparison";
 import { ChevronDown } from "lucide-react";
-import { ApiRequestError, fetchBenchmarks } from "../api";
 import {
   displayModelName,
   errorComparison,
@@ -19,38 +18,11 @@ import {
   percentText,
 } from "../benchmarkMetrics";
 import type { BenchmarkLibrary, SavedBenchmark, SavedReportBody } from "../types";
+import { testReport, useBenchmarks } from "../useBenchmarks";
 import { ComparisonChart, SingleChart } from "./BenchmarkCharts";
+import { ErrorNote, LoadingBlock } from "./ui";
 
 const STUDY_LABELS = ["Historical Phase 4 benchmark", "Teacher: GPT-4o-mini", "Student: FLAN-T5-small"] as const;
-
-function useLibrary() {
-  const [library, setLibrary] = useState<BenchmarkLibrary | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchBenchmarks()
-      .then((next) => {
-        if (!cancelled) {
-          setLibrary(next);
-        }
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) {
-          setError(caught instanceof ApiRequestError ? caught.message : "Backend unavailable.");
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  return { library, error };
-}
-
-function testReport(library: BenchmarkLibrary | null, role: string): SavedReportBody | null {
-  return library?.reports.find((item) => item.model_role === role && item.split === "test")?.report ?? null;
-}
 
 function StudyBanner({
   library,
@@ -237,7 +209,7 @@ function ReportPanel({ item }: { item: SavedBenchmark }) {
 }
 
 export function BenchmarkView() {
-  const { library, error } = useLibrary();
+  const { library, error } = useBenchmarks();
   return (
     <section className="min-w-0 space-y-4">
       <StudyBanner
@@ -245,12 +217,8 @@ export function BenchmarkView() {
         title="Benchmark results"
         note="These are the saved Phase 4 reports. Opening this screen does not score invoices again."
       />
-      {error ? (
-        <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {library === null && error === null ? <p className="text-sm text-slate-500">Loading saved reports.</p> : null}
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
+      {library === null && error === null ? <LoadingBlock label="Loading saved reports." /> : null}
       {library?.reports.map((item) => (
         <ReportPanel key={item.filename} item={item} />
       ))}
@@ -259,7 +227,7 @@ export function BenchmarkView() {
 }
 
 function HistoricalComparison() {
-  const { library, error } = useLibrary();
+  const { library, error } = useBenchmarks();
   const teacher = testReport(library, "teacher");
   const student = testReport(library, "student");
   const ready = teacher && student ? { teacher, student } : null;
@@ -271,11 +239,8 @@ function HistoricalComparison() {
         title="Model comparison"
         note="Teacher and student numbers below are the completed Phase 4 test reports. This screen does not call the teacher and does not rescore the locked test."
       />
-      {error ? (
-        <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">
-          {error}
-        </p>
-      ) : null}
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
+      {library === null && error === null ? <LoadingBlock label="Loading saved reports." /> : null}
       {library && !ready ? (
         <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600 shadow-sm">
           The completed test reports are not both available on this machine.

@@ -5,7 +5,6 @@ import type { ComparisonPoint } from "../benchmarkMetrics";
 import { SAMPLE_INVOICE_TEXT } from "../sampleInvoice";
 import type { CompareResponse, CompareStatus, FieldComparison, InputMode, ModelOutcome } from "../types";
 import { ComparisonChart } from "./BenchmarkCharts";
-import { DocumentPreview } from "./DocumentPreview";
 import { UploadPanel } from "./UploadPanel";
 
 function money(outcome: ModelOutcome): string {
@@ -207,7 +206,6 @@ export function LiveComparison() {
                 setError(problem ?? null);
               }}
             />
-            <DocumentPreview file={file} />
           </div>
         )}
         {error ? (

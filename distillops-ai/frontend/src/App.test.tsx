@@ -51,6 +51,9 @@ function mockBackend(extract?: () => Promise<Response> | Response) {
           ],
         });
       }
+      if (url.endsWith("/api/benchmarks")) {
+        return jsonResponse({ source: "phase4-saved-reports", rescored: false, reports: [] });
+      }
       if (url.endsWith("/api/extract")) {
         if (!extract) {
           throw new Error("extract was not expected");
@@ -66,22 +69,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+async function openExtract() {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("button", { name: "Extract Invoice" }));
+  return user;
+}
+
 describe("DistillOps workspace", () => {
   it("renders the dashboard and backend status", async () => {
     mockBackend();
     render(<App />);
-    expect(screen.getByRole("heading", { name: "Invoice workspace" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Extract Invoice/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Extract Invoice" })).toBeInTheDocument();
     expect(await screen.findByText("Backend connected")).toBeInTheDocument();
-    expect(screen.getByText(/google\/flan-t5-small/)).toBeInTheDocument();
+    expect(screen.getAllByText(/google\/flan-t5-small/).length).toBeGreaterThan(0);
   });
 
   it("blocks an empty invoice before calling extract", async () => {
     mockBackend();
-    const user = userEvent.setup();
-    render(<App />);
+    const user = await openExtract();
     await screen.findByText("Backend connected");
-    await user.click(screen.getAllByRole("button", { name: "Extract Fields" })[0]);
+    await user.click(screen.getByRole("button", { name: "Extract Fields" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Enter invoice text before extracting.");
     const fetchMock = vi.mocked(fetch);
     expect(fetchMock.mock.calls.some((call) => String(call[0]).endsWith("/api/extract"))).toBe(false);
@@ -89,12 +98,11 @@ describe("DistillOps workspace", () => {
 
   it("fills the input from the sample and shows API fields", async () => {
     mockBackend(() => jsonResponse(PREDICTION));
-    const user = userEvent.setup();
-    render(<App />);
-    await user.click(screen.getAllByRole("button", { name: "Sample invoice" })[0]);
-    expect(screen.getAllByLabelText("Invoice text")[0]).toHaveValue(SAMPLE_INVOICE_TEXT);
+    const user = await openExtract();
+    await user.click(screen.getByRole("button", { name: "Sample invoice" }));
+    expect(screen.getByLabelText("Invoice text")).toHaveValue(SAMPLE_INVOICE_TEXT);
     expect(screen.getAllByText("Waiting for a model prediction.").length).toBeGreaterThan(0);
-    await user.click(screen.getAllByRole("button", { name: "Extract Fields" })[0]);
+    await user.click(screen.getByRole("button", { name: "Extract Fields" }));
     expect(await screen.findByText("Needs review")).toBeInTheDocument();
     expect(screen.getByLabelText("Vendor")).toHaveValue("Northwind Desk");
     expect(screen.getByText("812 ms")).toBeInTheDocument();
@@ -114,10 +122,9 @@ describe("DistillOps workspace", () => {
           resolveExtract = resolve;
         }),
     );
-    const user = userEvent.setup();
-    render(<App />);
-    await user.click(screen.getAllByRole("button", { name: "Sample invoice" })[0]);
-    await user.click(screen.getAllByRole("button", { name: "Extract Fields" })[0]);
+    const user = await openExtract();
+    await user.click(screen.getByRole("button", { name: "Sample invoice" }));
+    await user.click(screen.getByRole("button", { name: "Extract Fields" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Running the student");
     expect(screen.getByRole("button", { name: "Extracting fields" })).toBeDisabled();
     resolveExtract(jsonResponse(PREDICTION));
@@ -126,10 +133,9 @@ describe("DistillOps workspace", () => {
 
   it("shows the backend error detail", async () => {
     mockBackend(() => jsonResponse({ detail: "document_text exceeds the input limit and was not truncated." }, 413));
-    const user = userEvent.setup();
-    render(<App />);
-    await user.type(screen.getAllByLabelText("Invoice text")[0], "INVOICE");
-    await user.click(screen.getAllByRole("button", { name: "Extract Fields" })[0]);
+    const user = await openExtract();
+    await user.type(screen.getByLabelText("Invoice text"), "INVOICE");
+    await user.click(screen.getByRole("button", { name: "Extract Fields" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("was not truncated");
   });
 
@@ -147,17 +153,17 @@ describe("DistillOps workspace", () => {
     const user = userEvent.setup();
     render(<App />);
     expect(await screen.findByText("Backend unavailable")).toBeInTheDocument();
-    await user.type(screen.getAllByLabelText("Invoice text")[0], "INVOICE");
-    await user.click(screen.getAllByRole("button", { name: "Extract Fields" })[0]);
+    await user.click(screen.getByRole("button", { name: "Extract Invoice" }));
+    await user.type(screen.getByLabelText("Invoice text"), "INVOICE");
+    await user.click(screen.getByRole("button", { name: "Extract Fields" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Backend unavailable."));
   });
 
   it("keeps the model prediction when a field is edited", async () => {
     mockBackend(() => jsonResponse(PREDICTION));
-    const user = userEvent.setup();
-    render(<App />);
-    await user.click(screen.getAllByRole("button", { name: "Sample invoice" })[0]);
-    await user.click(screen.getAllByRole("button", { name: "Extract Fields" })[0]);
+    const user = await openExtract();
+    await user.click(screen.getByRole("button", { name: "Sample invoice" }));
+    await user.click(screen.getByRole("button", { name: "Extract Fields" }));
     const vendor = await screen.findByLabelText("Vendor");
     await user.clear(vendor);
     await user.type(vendor, "Edited Desk");

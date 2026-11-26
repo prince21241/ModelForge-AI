@@ -128,7 +128,16 @@ export type ModelsResponse = {
   models: ModelInfo[];
 };
 
-export type ViewId = "dashboard" | "extract" | "comparison" | "benchmarks";
+export type ViewId = "dashboard" | "extract" | "comparison" | "benchmarks" | "model" | "architecture";
+
+export const PAGE_TITLES: Record<ViewId, string> = {
+  dashboard: "Overview",
+  extract: "Extract Invoice",
+  comparison: "Model Comparison",
+  benchmarks: "Benchmark Results",
+  model: "Model Information",
+  architecture: "Architecture",
+};
 
 export const FIELD_LABELS: { key: keyof InvoiceFields; label: string }[] = [
   { key: "vendor", label: "Vendor" },

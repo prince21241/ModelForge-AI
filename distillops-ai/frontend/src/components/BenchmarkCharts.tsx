@@ -1,79 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from "recharts";
+import { lazy, Suspense } from "react";
 import type { ComparisonPoint, SinglePoint } from "../benchmarkMetrics";
 
-const TEACHER_COLOR = "#2563EB";
-const STUDENT_COLOR = "#0D9488";
+const ComparisonPlot = lazy(() => import("./ChartPlots").then((module) => ({ default: module.ComparisonPlot })));
+const SinglePlot = lazy(() => import("./ChartPlots").then((module) => ({ default: module.SinglePlot })));
 
-function useChartSize(fallback: { width: number; height: number }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState(fallback);
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) {
-      return;
-    }
-    const measure = () => {
-      const width = node.clientWidth;
-      const height = node.clientHeight;
-      if (width > 0 && height > 0) {
-        setSize({ width, height });
-      }
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  return { ref, size };
-}
-
-function ChartFrame({
-  testId,
-  label,
-  heightClass,
-  fallback,
-  children,
-}: {
-  testId: string;
-  label: string;
-  heightClass: string;
-  fallback: { width: number; height: number };
-  children: (size: { width: number; height: number }) => ReactNode;
-}) {
-  const { ref, size } = useChartSize(fallback);
+function PlotFallback({ testId, label, tall }: { testId: string; label: string; tall?: boolean }) {
   return (
-    <div className="mt-4 max-w-full overflow-x-auto" data-testid={testId}>
-      <div ref={ref} className={`${heightClass} w-full min-w-[20rem]`} role="img" aria-label={label}>
-        {children(size)}
-      </div>
-    </div>
-  );
-}
-
-type ChartTooltipProps = {
-  active?: boolean;
-  payload?: Array<{ name?: string; value?: number | string | null; color?: string }>;
-  label?: string;
-  unit?: string;
-};
-
-export function ChartTooltip({ active, payload, label, unit = "" }: ChartTooltipProps) {
-  if (!active || !payload || payload.length === 0) {
-    return null;
-  }
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-lg">
-      <p className="text-xs font-semibold text-slate-900">{label}</p>
-      <ul className="mt-1 space-y-1">
-        {payload.map((item) => (
-          <li key={String(item.name)} className="text-xs" style={{ color: item.color }}>
-            {item.name}: {item.value === undefined || item.value === null ? "Not available" : `${item.value}${unit}`}
-          </li>
-        ))}
-      </ul>
+    <div className="mt-4 max-w-full overflow-x-auto" data-testid={testId} role="img" aria-label={label}>
+      <div className={`${tall ? "h-72" : "mt-3 h-56"} w-full min-w-[20rem] animate-pulse rounded-xl bg-slate-100`} />
     </div>
   );
 }
@@ -146,24 +80,9 @@ export function ComparisonChart({
       {data.length === 0 || !hasPairValue(data) ? (
         <p className="mt-4 text-sm text-slate-600">Not available</p>
       ) : (
-        <ChartFrame testId={testId} label={title} heightClass="h-72" fallback={{ width: 640, height: 288 }}>
-          {(size) => (
-            <BarChart width={size.width} height={size.height} data={plotted} barGap={6} barCategoryGap="28%">
-              <CartesianGrid stroke="#e2e8f0" vertical={false} />
-              <XAxis dataKey="label" tick={{ fill: "#475569", fontSize: 12 }} interval={0} />
-              <YAxis
-                domain={domain ?? [0, "auto"]}
-                tick={{ fill: "#64748b", fontSize: 12 }}
-                width={48}
-                allowDecimals={false}
-              />
-              <Tooltip cursor={{ fill: "rgba(15, 23, 42, 0.04)" }} content={<ChartTooltip unit={unit} />} />
-              <Legend />
-              <Bar dataKey="Teacher" fill={TEACHER_COLOR} radius={[4, 4, 0, 0]} maxBarSize={42} />
-              <Bar dataKey="Student" fill={STUDENT_COLOR} radius={[4, 4, 0, 0]} maxBarSize={42} />
-            </BarChart>
-          )}
-        </ChartFrame>
+        <Suspense fallback={<PlotFallback testId={testId} label={title} tall />}>
+          <ComparisonPlot title={title} plotted={plotted} unit={unit} testId={testId} domain={domain} />
+        </Suspense>
       )}
       {data.length > 0 ? <PairTable data={data} testId={`${testId}-data`} /> : null}
     </section>
@@ -219,17 +138,9 @@ export function SingleChart({
       {data.length === 0 || !hasSingleValue(data) ? (
         <p className="mt-3 text-sm text-slate-600">Not available</p>
       ) : (
-        <ChartFrame testId={testId} label={title} heightClass="mt-3 h-56" fallback={{ width: 480, height: 224 }}>
-          {(size) => (
-            <BarChart width={size.width} height={size.height} data={plotted} barCategoryGap="30%">
-              <CartesianGrid stroke="#e2e8f0" vertical={false} />
-              <XAxis dataKey="label" tick={{ fill: "#475569", fontSize: 12 }} interval={0} />
-              <YAxis domain={domain ?? [0, "auto"]} tick={{ fill: "#64748b", fontSize: 12 }} width={44} allowDecimals={false} />
-              <Tooltip cursor={{ fill: "rgba(15, 23, 42, 0.04)" }} content={<ChartTooltip unit={unit} />} />
-              <Bar dataKey="Value" name={title} fill={color} radius={[4, 4, 0, 0]} maxBarSize={42} />
-            </BarChart>
-          )}
-        </ChartFrame>
+        <Suspense fallback={<PlotFallback testId={testId} label={title} />}>
+          <SinglePlot title={title} plotted={plotted} unit={unit} testId={testId} color={color} domain={domain} />
+        </Suspense>
       )}
       {data.length > 0 ? <SingleTable data={data} testId={`${testId}-data`} heading="Measure" /> : null}
     </div>
